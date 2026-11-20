@@ -589,7 +589,7 @@ function renderProfil(){
   if (!st) loadStats();
   $('#profsub').textContent = 'Halo, ' + (S.profile.name || h) + '!';
   const num = v => st ? v : '…';
-  el.innerHTML = `<div class="pcard first"><div class="prow"><div class="bigav">${esc(S.profile.u.charAt(0))}</div><div><h3>${esc(h)}</h3><p class="sub">${esc(S.profile.kota)}, ${esc(PROV[S.profile.prov]||'')}</p><p class="sub">Bergabung ${fmtDay(S.profile.joined)} · Google</p></div></div>
+  el.innerHTML = `<div class="pcard first"><div class="prow"><div class="bigav">${esc(S.profile.u.charAt(0))}</div><div><h3>${esc(h)}</h3><p class="sub">${S.profile.kota ? esc(S.profile.kota) + ', ' + esc(PROV[S.profile.prov]||'') : 'Domisili belum diisi'} · <button class="lnk" data-act="dom-edit">Ubah</button></p><p class="sub">Bergabung ${fmtDay(S.profile.joined)} · Google</p></div></div>
       <div class="stats"><div><b>${num(st && st.points)}</b><span>Poin</span></div><div><b>${num(st && st.cats)}</b><span>Koleksi</span></div><div><b>${num(st && st.moments)}</b><span>Momen</span></div></div></div>
     <div class="pcard"><h3>Kontributor teratas minggu ini</h3><p class="sub">Poin dihitung sejak Senin pukul 00.00 WIT.</p>
       ${!lb ? '<p class="sub" style="margin-top:10px">Memuat…</p>' : lb.length ? `<ol class="lb">${lb.map(r => `<li><span class="rk">${r.rank}</span><span class="u ${r.is_me?'me':''}">@${esc(r.username)}${r.is_me?' (kamu)':''}</span><span class="pt">${r.points} poin</span></li>`).join('')}</ol>` : '<p class="sub" style="margin-top:10px">Belum ada poin minggu ini. Jadi yang pertama!</p>'}</div>
@@ -636,7 +636,7 @@ function privasiHtml(){
 <h2>Data yang kami simpan</h2>
 <div class="dtable">
 <div><b>Dari akun Google</b><span>Nama dan alamat email, untuk login. Kami tidak pernah menerima password Google-mu, dan email tidak ditampilkan ke siapa pun.</span></div>
-<div><b>Profil</b><span>Username, provinsi dan kota domisili, serta tanggal bergabung.</span></div>
+<div><b>Profil</b><span>Username, provinsi dan kota domisili, serta tanggal bergabung. Domisili bisa kamu ubah kapan saja di tab Profil.</span></div>
 <div><b>Laporan kucing</b><span>1–3 foto, nama kucing, warna, kondisi, sifat, titik lokasi kucing, wilayah, dan patokan.</span></div>
 <div><b>Momen</b><span>Teks dan foto yang kamu bagikan di halaman kucing.</span></div>
 <div><b>Aktivitas</b><span>Kucing yang kamu sukai dan poin yang kamu kumpulkan.</span></div>
@@ -807,6 +807,14 @@ const ACT = {
   'gate-no': () => { $('#gate').classList.remove('on'); S.gate = true; S.loc = null; S.locOk = false; savePrefs(); drawMe(); renderList(false); },
   logout: () => openSheet(`<h3>Keluar dari akun?</h3><p>Kucing, momen, dan poinmu tetap tersimpan. Masuk lagi kapan saja dengan Google.</p><div class="acts"><button class="btn white" data-act="sheet-close">Batal</button><button class="btn" data-act="logout-yes">Keluar</button></div>`),
   'logout-yes': async () => { closeSheet(); await sb.auth.signOut().catch(() => {}); },
+  'dom-edit': () => openSheet(`<h3>Ubah domisili</h3><p>Pindah kota? Perbarui di sini. Domisili hanya terlihat olehmu.</p><div style="display:grid;gap:10px"><select class="inp" id="d-prov" aria-label="Provinsi">${provOptions(S.profile.prov, false)}</select><select class="inp" id="d-kota" aria-label="Kota atau kabupaten">${kotaOptions(S.profile.prov, S.profile.kota, false)}</select></div><p class="status warn" id="d-err" style="margin-top:10px"></p><div class="acts"><button class="btn white" data-act="sheet-close">Batal</button><button class="btn" data-act="dom-save" id="d-save">Simpan</button></div>`),
+  'dom-save': async t => { const prov = $('#d-prov').value, kota = $('#d-kota').value;
+    if (!prov || !kota){ $('#d-err').textContent = 'Pilih provinsi dan kota/kabupaten.'; return; }
+    t.disabled = true;
+    let {data, error} = await sb.from('profile_private').update({prov, kota}).eq('id', uid()).select('prov,kota');
+    if (!error && (!data || !data.length)) ({error} = await sb.from('profile_private').insert({id:uid(), prov, kota}));
+    if (error){ t.disabled = false; $('#d-err').textContent = errText(error); return; }
+    S.profile.prov = prov; S.profile.kota = kota; closeSheet(); renderProfil(); toast('Domisili diperbarui'); },
   doc: t => openDoc(t.dataset.d),
   export: () => exportData(),
   admin: () => openAdmin(),
@@ -843,6 +851,7 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'f-prov') $('#f-kota').innerHTML = kotaOptions(t.value, '', true);
   if (t.id === 'p-prov') $('#p-kota').innerHTML = kotaOptions(t.value, '', false);
+  if (t.id === 'd-prov') $('#d-kota').innerHTML = kotaOptions(t.value, '', false);
   if (t.id === 'r-prov'){ R.prov = t.value; R.kota = ''; $('#r-kota').innerHTML = kotaOptions(R.prov, '', false); $('#r-wstat').className = 'status'; $('#r-wstat').textContent = 'Dipilih manual.'; checkReady(); }
   if (t.id === 'r-kota'){ R.kota = t.value; checkReady(); }
   if (t.id === 'r-file'){

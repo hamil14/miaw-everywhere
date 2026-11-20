@@ -53,6 +53,11 @@ act(A, "insert into profile_private(id, prov, kota) values (%s,'82','Kota Ternat
 check("others cannot read your home city", act(B, "select * from profile_private where id = %s", A) == [])
 check("anon cannot read home cities", err(act(None, "select * from profile_private")) or act(None, "select * from profile_private") == [])
 check("you can read your own home city", len(act(A, "select * from profile_private where id = %s", A)) == 1)
+r = act(A, "update profile_private set prov='31', kota='Kota Adm. Jakarta Selatan' where id = %s", A)
+check('you can change your own domisili', r == 1 and admin('select prov from profile_private where id=%s', A) == [('31',)])
+act(B, "insert into profiles(id, username) values (%s,'budi')", B)
+check("cannot change someone else's domisili", act(B, "update profile_private set kota='Kota Ternate' where id = %s", A) == 0 and admin('select kota from profile_private where id=%s', A) == [('Kota Adm. Jakarta Selatan',)])
+check('cannot rewrite consent date or owner', err(act(A, "update profile_private set consent_at = now() - interval '1 year' where id = %s", A)) and err(act(A, "update profile_private set id = %s where id = %s", B, A)))
 check("emails are not reachable through the API", err(act(None, "select email from auth.users")) and err(act(B, "select email from auth.users")))
 
 print('\n[2] Cats')
