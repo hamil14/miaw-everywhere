@@ -670,13 +670,11 @@ function hapusHtml(){
     : `<p><button class="lnk" data-act="google" data-next="hapus">Masuk</button> dengan akun Google-mu terlebih dahulu, lalu kembali ke halaman ini.</p>`;
   return docHead('Hapus akun', 'var(--pink)') + `<article class="doc">
 <h1>Hapus akun Miaw Everywhere</h1>
-<p>Kamu bisa menghapus akun kapan saja dengan salah satu cara berikut. Penghapusan berlaku langsung dan tidak bisa dibatalkan.</p>
+<p>Kamu bisa menghapus akun kapan saja langsung dari aplikasi, dengan salah satu cara berikut. Penghapusan berlaku langsung dan tidak bisa dibatalkan.</p>
 <h2>Cara 1: dari aplikasi</h2>
 <p>Buka tab <b>Profil</b>, lalu tekan <b>Hapus akun permanen</b> dan konfirmasi.</p>
 <h2>Cara 2: dari halaman ini</h2>
 <div class="sum">${logged}</div>
-<h2>Cara 3: lewat email</h2>
-<p>Kirim email dari alamat Google yang terdaftar ke ${emailHtml()} dengan judul “Hapus akun”. Kami memprosesnya paling lambat 3 × 24 jam setelah alamat email terverifikasi.</p>
 <h2>Yang dihapus</h2>
 <ul><li>Akun login, nama, dan email dari Google.</li><li>Username, domisili, dan poin.</li><li>Semua momen yang kamu bagikan, termasuk fotonya.</li><li>Daftar kucing yang kamu sukai dan laporan konten yang pernah kamu kirim.</li></ul>
 <h2>Yang tetap disimpan tanpa identitasmu</h2>
