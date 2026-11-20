@@ -1,0 +1,16 @@
+# secrets — never commit these
+.env
+.env.*
+*.pem
+supabase/.temp/
+# tooling
+node_modules/
+.vercel/
+# local test output
+test/shots/
+*.log
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

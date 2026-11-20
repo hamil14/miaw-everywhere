@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FF7A1A">
+<link rel="icon" type="image/png" href="/assets/icon-64.png">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="description" content="Miaw Everywhere — tandai kucing yang kamu temui di peta, kumpulkan koleksimu, dan bantu kucing yang butuh pertolongan.">
+<title>Miaw Everywhere</title>
+<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<div class="app" data-s="peta">
+  <header class="top">
+    <img class="mark" src="/assets/logo-96.webp" alt="Logo Miaw Everywhere" width="46" height="46">
+    <div class="word"><b>Miaw Everywhere</b><span>Peta kucing komunitas</span></div>
+    <button class="ibtn" data-act="about" aria-label="Tentang aplikasi"><i data-i="info"></i></button>
+  </header>
+
+  <section class="screen on" id="s-peta">
+    <div class="lead peta"><span class="locline"><i data-i="map"></i><span id="locline">Jarak dari pusat Kota Ternate</span></span></div>
+    <div class="mapwrap">
+      <div id="map" role="application" aria-label="Peta kucing"></div>
+      <div class="mapbadge"><span class="dot"></span><span id="cnt">0 kucing</span></div>
+      <button class="locbtn" data-act="locate" aria-label="Ke lokasiku"><i data-i="locate"></i></button>
+    </div>
+    <label class="search"><i data-i="search"></i><input id="q" type="search" placeholder="Cari nama kucing atau tempat" autocomplete="off"></label>
+    <div class="chips" id="chips"></div>
+    <div class="sechead"><h3>Kucing di sekitar</h3><span id="sortlbl"></span></div>
+    <p class="note">Kucing di sini masih data contoh untuk mencoba tampilan.</p>
+    <div class="grid" id="list"></div>
+  </section>
+
+  <section class="screen" id="s-fact">
+    <div class="lead"><h2>Miawfact</h2><p>Bacaan singkat soal kucing, dari makanan sampai hiburan.</p></div>
+    <div class="sticky"><small>Tips hari ini</small><p id="daily"></p></div>
+    <div class="chips" id="katchips" style="margin-top:14px"></div>
+    <div id="arts" style="margin-top:8px"></div>
+  </section>
+
+  <section class="screen" id="s-koleksi">
+    <div class="lead"><h2>Koleksi</h2><p>Semua kucing yang sudah kamu temukan dan tandai.</p></div>
+    <div id="koleksi"></div>
+  </section>
+
+  <section class="screen" id="s-profil">
+    <div class="lead"><h2>Profil</h2><p id="profsub">Kumpulkan poin dan masuk papan peringkat.</p></div>
+    <div id="profil"></div>
+  </section>
+
+  <nav class="nav" aria-label="Menu utama">
+    <button class="on" data-act="go" data-s="peta"><i data-i="map"></i>Peta</button>
+    <button data-act="go" data-s="fact"><i data-i="book"></i>Miawfact</button>
+    <button class="cam" data-act="report" aria-label="Tandai kucing baru"><i data-i="cam"></i></button>
+    <button data-act="go" data-s="koleksi"><i data-i="album"></i>Koleksi</button>
+    <button data-act="go" data-s="profil"><i data-i="user"></i>Profil</button>
+  </nav>
+</div>
+
+<div class="view" id="v-detail"><div class="vin"></div></div>
+
+<div class="view" id="v-report"><div class="vin">
+  <div class="vhead"><button class="ibtn" data-act="back" aria-label="Kembali"><i data-i="back"></i></button><h2>Tandai kucing baru</h2></div>
+  <form class="form" id="r-form" novalidate>
+    <div class="fld">
+      <div class="lbl"><span>Foto kucing <em>*</em></span><small>1–3 foto</small></div>
+      <div class="shots" id="r-shots"></div>
+      <input type="file" id="r-file" accept="image/*" multiple hidden>
+      <p class="hint">Hindari wajah orang, pelat nomor, atau nomor rumah di foto.</p>
+    </div>
+    <div class="fld">
+      <div class="lbl"><span>Lokasi <em>*</em></span><small>Geser pin ke posisi kucing</small></div>
+      <div style="position:relative"><div id="r-map"></div></div>
+      <div class="locrow"><span id="r-acc">Pin di pusat Kota Ternate</span><button type="button" class="btn sm teal" data-act="r-gps"><i data-i="locate"></i>Pakai lokasiku</button></div>
+      <p class="hint">Titik ini bisa dilihat semua orang. Taruh pin di jalan atau tempat umum, bukan di dalam rumah.</p>
+    </div>
+    <div class="fld">
+      <div class="lbl"><span>Wilayah <em>*</em></span></div>
+      <p class="status" id="r-wstat">Mendeteksi wilayah…</p>
+      <div class="row2"><select class="inp" id="r-prov" aria-label="Provinsi"></select><select class="inp" id="r-kota" aria-label="Kota atau kabupaten"></select></div>
+      <input class="inp" id="r-alamat" maxlength="60" placeholder="Patokan, mis. depan Pasar Gamalama" style="margin-top:8px" aria-label="Patokan lokasi">
+    </div>
+    <div class="fld">
+      <div class="lbl"><span>Nama kucing <em>*</em></span><small id="r-ncount">0/20</small></div>
+      <input class="inp" id="r-nama" maxlength="20" placeholder="Mis. Oyen Gamalama" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="lbl"><span>Warna / corak <em>*</em></span></div>
+      <div class="opts" id="r-warna"></div>
+      <div id="r-notewrap" hidden style="margin-top:12px">
+        <div class="lbl"><span>Keterangan warna <em>*</em></span><small id="r-notecount">0/30</small></div>
+        <input class="inp" id="r-note" maxlength="30" placeholder="Mis. cokelat susu, ekor pendek" autocomplete="off">
+      </div>
+    </div>
+    <div class="fld">
+      <div class="lbl"><span>Kondisi <em>*</em></span></div>
+      <div class="opts" id="r-kondisi"></div>
+    </div>
+    <div class="fld">
+      <div class="lbl"><span>Sifat <em>*</em></span><small>Boleh pilih lebih dari satu</small></div>
+      <div class="opts" id="r-sifat"></div>
+    </div>
+    <div class="fld" style="margin-top:30px">
+      <button type="submit" class="btn wide" id="r-submit" disabled><i data-i="paw"></i>Tandai kucing ini</button>
+      <p class="missing" id="r-missing"></p>
+    </div>
+  </form>
+</div></div>
+
+<div class="view" id="v-reader"><div class="vin"></div></div>
+<div class="view" id="v-doc"><div class="vin"></div></div>
+
+<div class="sheet-bg" id="sheet"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheet-in"></div></div></div>
+
+<div class="gate" id="gate"><div class="in">
+  <img class="ill" src="/assets/logo-256.webp" alt="" width="150" height="150">
+  <h2>Aktifkan lokasi dulu, ya</h2>
+  <p>Biar jarak ke tiap kucing dihitung dari posisimu. Tanpa lokasi, jarak dihitung dari pusat Kota Ternate.</p>
+  <button class="btn ink wide" data-act="gate-yes"><i data-i="locate"></i>Aktifkan lokasi</button>
+  <button class="linkbtn" data-act="gate-no" style="margin-top:10px;color:var(--ink)">Lanjut tanpa lokasi</button>
+  <small>Lokasimu hanya dipakai di HP-mu untuk menghitung jarak dan tidak dikirim ke server.</small>
+</div></div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/assets/vendor/leaflet/leaflet.js"></script>
+<script src="/assets/regions.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>
