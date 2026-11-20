@@ -163,4 +163,22 @@ p0 = admin('select sum(amount) from points where user_id=%s', A)[0][0]
 check('owner can delete own cat', act(A, 'delete from cats where id=%s', catA2) == 1)
 check('its +20 points are removed', admin('select sum(amount) from points where user_id=%s', A)[0][0] == p0 - 20)
 
+print('\n[12] No point farming, no limit bypass by deleting')
+dpts = lambda: admin('select coalesce(sum(amount),0) from points where user_id=%s', D)[0][0]
+p0 = dpts()
+cf = new_cat(D, nama='Farm')[0][0]
+act(D, "insert into moments(cat_id, text) values (%s,'farm')", cf)
+check('cat + moment give +30', dpts() == p0 + 30)
+act(D, 'delete from cats where id=%s', cf)
+check('deleting the cat removes all 30 points (no farming)', dpts() == p0)
+m = act(D, "insert into moments(cat_id, text) values (%s,'m') returning id", catA)[0][0]
+p1 = dpts(); act(D, 'delete from moments where id=%s', m)
+check('deleting a moment removes its points', dpts() == p1 - 10)
+for i in range(20):
+    r = new_cat(D, nama=f'Loop {i}')
+    if err(r): break
+    act(D, 'delete from cats where id=%s', r[0][0])
+check('create+delete loop still stops at 10 cats per day', 'LIMIT_CATS' in str(r) and admin('select count(*) from cats where reporter=%s', D)[0][0] == 0)
+check('daily-limit log is not readable or writable', err(act(D, 'select * from rate_events')) and err(act(D, "insert into rate_events(user_id, kind) values (%s,'cat')", D)))
+
 print(f'\n{ok} passed, {fail} failed'); sys.exit(1 if fail else 0)

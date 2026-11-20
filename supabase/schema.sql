@@ -77,7 +77,7 @@ create table if not exists public.points (
   kind        text not null check (kind in ('spot','momen')),
   cat_id      uuid references public.cats(id) on delete cascade,      -- 'spot': removed with the cat
   about_cat   uuid,                                                  -- 'momen': which cat (no FK)
-  moment_id   uuid references public.moments(id) on delete set null,
+  moment_id   uuid references public.moments(id) on delete cascade,   -- 'momen': removed with the moment
   created_at  timestamptz not null default now()
 );
 create index if not exists points_week_idx on public.points (created_at);
@@ -94,6 +94,40 @@ create table if not exists public.reports (
   unique (target_type, target_id, reporter)
 );
 create index if not exists reports_open_idx on public.reports (status, target_type, target_id);
+
+-- Upgrade for projects created with the first version: moment points used to survive
+-- after their moment was deleted, which allowed farming points by deleting and reposting.
+alter table public.points drop constraint if exists points_moment_id_fkey;
+delete from public.points p where p.kind = 'momen'
+  and (p.moment_id is null or not exists (select 1 from public.moments m where m.id = p.moment_id));
+alter table public.points add constraint points_moment_id_fkey
+  foreign key (moment_id) references public.moments(id) on delete cascade;
+
+-- Daily limits are counted from this log, so deleting a post does not give the slot back.
+-- Not reachable through the API at all (RLS on, no policies, no grants).
+create table if not exists public.rate_events (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  kind        text not null check (kind in ('cat','moment','report')),
+  created_at  timestamptz not null default now()
+);
+create index if not exists rate_events_idx on public.rate_events (user_id, kind, created_at);
+insert into public.rate_events (user_id, kind, created_at)
+  select reporter, 'cat', created_at from public.cats
+  where reporter is not null and created_at > now() - interval '24 hours'
+    and not exists (select 1 from public.rate_events);
+
+create or replace function public.use_daily_slot(uid uuid, what text, lim int) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from rate_events where user_id = uid and created_at < now() - interval '2 days';
+  if (select count(*) from rate_events where user_id = uid and kind = what
+      and created_at > now() - interval '24 hours') >= lim then
+    raise exception '%', 'LIMIT_' || upper(case what when 'cat' then 'cats' when 'moment' then 'moments' else 'reports' end)
+      using errcode = 'P0001';
+  end if;
+  insert into rate_events (user_id, kind) values (uid, what);
+end $$;
 
 -- ---------- Helpers ---------------------------------------------------
 
@@ -141,8 +175,7 @@ begin
   if uid is null or not exists (select 1 from profiles where id = uid) then
     raise exception 'NOT_SIGNED_IN' using errcode = '42501';
   end if;
-  select count(*) into n from cats where reporter = uid and created_at > now() - interval '24 hours';
-  if n >= 10 then raise exception 'LIMIT_CATS' using errcode = 'P0001'; end if;
+  perform use_daily_slot(uid, 'cat', 10);
   if exists (select 1 from unnest(new.photos) p where p !~ ('^cats/' || uid::text || '/[0-9a-f-]{36}\.jpg$')) then
     raise exception 'BAD_PHOTO' using errcode = '22023';
   end if;
@@ -179,8 +212,7 @@ begin
   if not exists (select 1 from cats where id = new.cat_id and not hidden) then
     raise exception 'CAT_NOT_FOUND' using errcode = 'P0002';
   end if;
-  select count(*) into n from moments where user_id = uid and created_at > now() - interval '24 hours';
-  if n >= 30 then raise exception 'LIMIT_MOMENTS' using errcode = 'P0001'; end if;
+  perform use_daily_slot(uid, 'moment', 30);
   if new.photo is not null and new.photo !~ ('^moments/' || uid::text || '/[0-9a-f-]{36}\.jpg$') then
     raise exception 'BAD_PHOTO' using errcode = '22023';
   end if;
@@ -253,8 +285,7 @@ begin
   if uid is null or not exists (select 1 from profiles where id = uid) then
     raise exception 'NOT_SIGNED_IN' using errcode = '42501';
   end if;
-  select count(*) into n from reports where reporter = uid and created_at > now() - interval '24 hours';
-  if n >= 20 then raise exception 'LIMIT_REPORTS' using errcode = 'P0001'; end if;
+  perform use_daily_slot(uid, 'report', 20);
   if (new.target_type = 'cat' and not exists (select 1 from cats where id = new.target_id))
      or (new.target_type = 'moment' and not exists (select 1 from moments where id = new.target_id)) then
     raise exception 'TARGET_NOT_FOUND' using errcode = 'P0002';
@@ -289,6 +320,7 @@ alter table public.moments         enable row level security;
 alter table public.likes           enable row level security;
 alter table public.points          enable row level security;
 alter table public.reports         enable row level security;
+alter table public.rate_events     enable row level security;
 
 drop policy if exists "profiles: anyone can read usernames" on public.profiles;
 create policy "profiles: anyone can read usernames" on public.profiles for select using (true);
@@ -339,7 +371,7 @@ create policy "reports: see your own (admin: all)" on public.reports for select 
 
 -- Explicit table rights (only what the app needs; RLS above narrows them further)
 revoke all on public.profiles, public.profile_private, public.cats, public.moments,
-              public.likes, public.points, public.reports from anon, authenticated;
+              public.likes, public.points, public.reports, public.rate_events from anon, authenticated;
 grant usage on schema public to anon, authenticated;
 grant select on public.profiles, public.cats, public.moments to anon, authenticated;
 grant insert on public.profiles, public.profile_private, public.cats, public.moments,

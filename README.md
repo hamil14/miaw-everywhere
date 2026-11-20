@@ -35,7 +35,7 @@ Tidak ada langkah build. Vercel menyajikan file apa adanya, dan setiap push ke `
 
 - Setiap orang hanya bisa menambah, menghapus, dan mengubah datanya sendiri. Admin bisa menghapus konten yang dilaporkan.
 - Poin dihitung oleh database: +20 per kucing baru, +10 per momen (sekali per kucing per hari).
-- Batas harian: 10 kucing, 30 momen, 20 laporan per orang.
+- Batas harian: 10 kucing, 30 momen, 20 laporan per orang (dihitung dari log, jadi menghapus postingan tidak mengembalikan jatah).
 - Konten yang dilaporkan 3 orang berbeda disembunyikan otomatis sampai admin memutuskan.
 - Foto: JPEG maksimal 1 MB, hanya ke folder milik sendiri.
 - Email dan domisili pengguna tidak bisa dibaca orang lain.
