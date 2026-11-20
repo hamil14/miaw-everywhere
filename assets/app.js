@@ -18,7 +18,7 @@ const REASONS = ['Spam atau iklan','Bukan kucing','Data pribadi orang lain','Kas
 const POIN = {spot:20, momen:10};
 const SORTS = {dekat:'Terdekat', baru:'Terbaru terlihat', populer:'Paling disukai', sering:'Paling sering terlihat'};
 const KCOL = {'Liar':'#EDE3D6','Sudah ada pemilik':'#DDE9FB','Rutin difeed':'#D2F0EB','Perlu bantuan':'#FFDDD8'};
-const CAT_COLS = 'id,reporter,nama,warna,note,kondisi,sifat,lat,lng,prov,kota,alamat,photos,likes,moments_count,hidden,created_at,last_seen,profiles(username)';
+const CAT_COLS = 'id,reporter,nama,warna,note,kondisi,sifat,lat,lng,prov,kota,alamat,photos,likes,moments_count,hidden,created_at,last_seen,profiles!cats_reporter_fkey(username)';
 const FUR = {
   'Oren':{bg:'#FFE3CC',f:'#F29A4A',d:'#D9782B',sw:'#F29A4A',eye:'#9BBF3A'},
   'Hitam':{bg:'#E6E1EC',f:'#2B2833',d:'#1A1820',sw:'#2B2833',eye:'#E8C547'},
@@ -97,6 +97,7 @@ const dist = c => km(ref(), c);
 const distLabel = k => k < 1 ? Math.max(1, Math.round(k*1000)) + ' m' : (k < 100 ? k.toFixed(1).replace('.', ',') : Math.round(k).toLocaleString('id-ID')) + ' km';
 const gmaps = c => `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`;
 const norm = s => (s||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(w => w && !['provinsi','kabupaten','kab','kota','administrasi','daerah','khusus','ibukota','istimewa','dki','di'].includes(w)).join(' ');
+const isNetErr = e => !navigator.onLine || /Failed to fetch|NetworkError|Load failed|fetch failed|ERR_INTERNET|ERR_NAME|timed? ?out/i.test(String(e && (e.message || e)));
 function errText(e){
   const m = String((e && (e.message || e.error_description || e.error)) || e || '');
   if (/LIMIT_CATS/.test(m)) return 'Kamu sudah menandai 10 kucing hari ini. Coba lagi besok, ya.';
@@ -140,8 +141,14 @@ const fromRow = r => ({id:r.id, reporterId:r.reporter, reporter: r.reporter ? '@
 /* ---------- data: cats, likes, session ---------- */
 async function loadCats(){
   if (!ONLINE) return;
-  const {data, error} = await sb.from('cats').select(CAT_COLS).order('created_at', {ascending:false}).limit(1000);
-  if (error){ S.loadError = !S.loaded; renderList(false); return; }
+  let res;
+  try { res = await sb.from('cats').select(CAT_COLS).order('created_at', {ascending:false}).limit(1000); } catch(e){ res = {error:e}; }
+  const {data, error} = res;
+  if (error){
+    if (!S.loaded){ S.loadError = isNetErr(error) ? 'net' : 'server'; S.loadErrCode = error.code || ''; }
+    else if (!isNetErr(error)) console.warn('Gagal memperbarui kucing:', error);
+    renderList(false); return;
+  }
   const open = S.cats.filter(c => c.moments);
   S.cats = data.map(fromRow);
   open.forEach(o => { const c = S.cats.find(x => x.id === o.id); if (c) c.moments = o.moments; });
@@ -263,13 +270,20 @@ function renderList(fit){
   renderChips();
   $('#sortlbl').textContent = SORTS[F.sort];
   if (!ONLINE){ $('#cnt').textContent = 'Belum tersambung'; $('#list').innerHTML = `<div class="empty" style="grid-column:1/-1"><b>Belum tersambung ke database</b>Isi alamat dan kunci Supabase di assets/config.js.</div>`; return; }
-  if (S.loadError){ $('#list').innerHTML = `<div class="empty" style="grid-column:1/-1"><b>Gagal memuat kucing</b>Periksa koneksi internetmu.<br><button class="btn sm white" data-act="retry" style="margin-top:14px">Coba lagi</button></div>`; return; }
+  if (S.loadError){
+    $('#cnt').textContent = 'Gagal memuat';
+    $('#list').innerHTML = S.loadError === 'net'
+      ? `<div class="empty" style="grid-column:1/-1"><b>Tidak ada koneksi internet</b>Periksa sinyal atau Wi-Fi-mu. Kucing akan dimuat lagi otomatis begitu kamu kembali online.<br><button class="btn sm white" data-act="retry" style="margin-top:14px">Coba lagi</button></div>`
+      : `<div class="empty" style="grid-column:1/-1"><b>Server sedang bermasalah</b>Ini bukan masalah di HP atau internetmu. Coba lagi beberapa saat lagi.${S.loadErrCode ? `<br><small style="color:var(--muted)">Kode: ${esc(S.loadErrCode)}</small>` : ''}<br><button class="btn sm white" data-act="retry" style="margin-top:14px">Coba lagi</button></div>`;
+    return;
+  }
   if (!S.loaded){ $('#cnt').textContent = 'Memuat…'; $('#list').innerHTML = `<div class="empty" style="grid-column:1/-1">Memuat kucing…</div>`; return; }
   const list = filtered();
   $('#cnt').textContent = list.length + ' kucing di peta';
-  const any = F.q || F.prov || F.kota || F.warna || F.kondisi || F.sifat;
-  $('#list').innerHTML = list.length ? list.map(card).join('') : any
-    ? `<div class="empty" style="grid-column:1/-1"><b>Tidak ada yang cocok</b>Coba ubah filter atau kata pencarian.<br><button class="btn sm white" data-act="reset-filter" style="margin-top:14px">Hapus semua filter</button></div>`
+  const area = F.kota || (F.prov ? PROV[F.prov] : ''), other = F.q || F.warna || F.kondisi || F.sifat;
+  $('#list').innerHTML = list.length ? list.map(card).join('')
+    : other ? `<div class="empty" style="grid-column:1/-1"><b>Tidak ada kucing yang cocok</b>Tidak ada kucing${area ? ' di ' + esc(area) : ''} dengan filter atau kata pencarian ini.<br><button class="btn sm white" data-act="reset-filter" style="margin-top:14px">Hapus semua filter</button></div>`
+    : area ? `<div class="empty" style="grid-column:1/-1"><b>Belum ada kucing di ${esc(area)}</b>Belum ada yang menandai kucing di wilayah ini. Jadi yang pertama!<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn sm" data-act="report">${IC.cam}Tandai kucing</button><button class="btn sm white" data-act="wil-reset">Lihat semua wilayah</button></div></div>`
     : `<div class="empty" style="grid-column:1/-1"><b>Belum ada kucing di peta</b>Ketemu kucing di jalan? Jadi yang pertama menandainya.<br><button class="btn" data-act="report" style="margin-top:14px">${IC.cam}Tandai kucing</button></div>`;
   drawMarkers(list);
   if (fit && map && list.length) map.fitBounds(L.latLngBounds(list.map(c => [c.lat, c.lng])).pad(0.25), {maxZoom:15});
@@ -337,12 +351,14 @@ function moment(m){
 function renderMoments(c){
   const el = $('#tl'); if (!el) return;
   $('#mcount').textContent = c.momentsCount;
-  el.innerHTML = c.moments === null ? '<p class="empty" style="padding:6px 16px">Memuat momen…</p>'
+  el.innerHTML = c.momErr ? `<p class="empty" style="padding:6px 16px">${c.momErr === 'net' ? 'Tidak ada koneksi internet.' : 'Momen gagal dimuat.'}<br><button class="btn sm white" data-act="mom-retry" style="margin-top:10px">Coba lagi</button></p>`
+    : c.moments === null ? '<p class="empty" style="padding:6px 16px">Memuat momen…</p>'
     : c.moments.length ? c.moments.map(moment).join('') : '<p class="empty" style="padding:6px 16px">Belum ada momen. Jadi yang pertama!</p>';
 }
 async function loadMoments(c){
-  const {data, error} = await sb.from('moments').select('id,text,photo,created_at,user_id,hidden,profiles(username)').eq('cat_id', c.id).order('created_at', {ascending:false}).limit(50);
-  if (error){ c.moments = []; renderMoments(c); return; }
+  const {data, error} = await sb.from('moments').select('id,text,photo,created_at,user_id,hidden,profiles!moments_user_id_fkey(username)').eq('cat_id', c.id).order('created_at', {ascending:false}).limit(50);
+  if (error){ c.momErr = isNetErr(error) ? 'net' : 'server'; if (curCat === c) renderMoments(c); return; }
+  c.momErr = null;
   c.moments = data.map(m => ({id:m.id, userId:m.user_id, user:'@' + ((m.profiles && m.profiles.username) || 'anonim'), text:m.text, foto:m.photo ? pubUrl(m.photo) : null, photoPath:m.photo, t:Date.parse(m.created_at), hidden:m.hidden}));
   if (curCat === c) renderMoments(c);
 }
@@ -749,6 +765,7 @@ const ACT = {
   open: t => openCat(t.dataset.id),
   back: () => history.back(),
   retry: () => { S.loadError = false; renderList(false); loadCats(); },
+  'mom-retry': () => { if (curCat){ curCat.momErr = null; curCat.moments = null; renderMoments(curCat); loadMoments(curCat); } },
   about: () => openSheet(`<img src="${LOGO}" alt="" width="64" height="64" style="display:block;margin:0 0 10px"><h3>Tentang Miaw Everywhere</h3><p>Peta komunitas untuk menandai kucing jalanan, mengatur jadwal kasih makan, dan membantu kucing yang butuh pertolongan, mulai dari Ternate.</p><div class="plinks"><button class="plink" data-act="doc" data-d="privasi">Kebijakan Privasi${IC.right}</button><button class="plink" data-act="doc" data-d="hapus">Hapus akun${IC.right}</button></div><p class="hint">Peta © kontributor OpenStreetMap. Data wilayah dari idn-area-data (ODbL).</p><div class="acts"><button class="btn" data-act="sheet-close">Tutup</button></div>`),
   'sheet-close': closeSheet,
   locate: () => { if (S.loc && map) map.setView([S.loc.lat, S.loc.lng], 16); locate(ok => { if (ok && map) map.setView([S.loc.lat, S.loc.lng], 16); else if (map) map.setView([TERNATE.lat, TERNATE.lng], 14); }); },
@@ -908,6 +925,7 @@ if (ONLINE){
   sb.auth.onAuthStateChange((ev, session) => { if (ev === 'INITIAL_SESSION' || ev === 'SIGNED_IN' || ev === 'SIGNED_OUT' || ev === 'USER_UPDATED') setTimeout(() => onSession(session), 0); });
   loadCats();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadCats(); });
+  addEventListener('online', () => { if (S.loadError){ S.loadError = false; renderList(false); } loadCats(); });
   setInterval(() => { if (document.visibilityState === 'visible') loadCats(); }, 90000);
   if (route === 'admin') setTimeout(() => { if (!S.user) loginSheet('Masuk dengan akun admin untuk membuka panel admin.', 'admin'); }, 1500);
 }
